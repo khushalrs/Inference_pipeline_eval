@@ -3,7 +3,7 @@
 ## Setup
 - Hardware: Google Colab T4 GPU
 - Model: YOLO11n (Ultralytics, pretrained COCO)
-- Input: Dashcam clip (1920×1080, 24 FPS), looped to 2516 frames
+- Input: 4K dashcam clip (3840×2160, 30 FPS, 2516 frames)
 - Runtimes: PyTorch eager, ONNX Runtime (CPU EP), TRT FP32, TRT FP16
 
 ## What was measured

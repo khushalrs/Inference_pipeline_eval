@@ -36,7 +36,7 @@ The key question: **how fast can we run YOLO11n inference in isolation, and whic
 | 2 | **torch.compile** | TorchInductor kernel fusion (`mode='default'`) |
 | 3 | **ONNX Runtime (CUDA EP)** | ONNX graph on `CUDAExecutionProvider` |
 | 4 | **TensorRT FP32** | Full-precision TRT engine from ONNX export |
-| 5 | **TensorRT FP16** | Half-precision TRT engine — max throughput target |
+| 5 | **TensorRT "FP16"** | Intended half-precision engine — **actually built as FP32** under TRT 11 (see [Key Findings](#6-key-findings)) |
 
 > **Note on torch.compile:** `reduce-overhead` (CUDA Graphs) was attempted but is incompatible with YOLO11n. The Detect head mutates `self.anchors`/`self.strides` on every forward pass, and the FPN/PAN neck uses skip connections via `_predict_once` routing — both incompatible with CUDA Graph static memory requirements. `mode='default'` was used instead.
 
@@ -50,11 +50,12 @@ The key question: **how fast can we run YOLO11n inference in isolation, and whic
 | Input resolution | 640 × 640 (letterboxed from 3840×2160) |
 | Video source | 4K dashcam clip — 2,516 frames @ 30 FPS |
 | Hardware | NVIDIA T4 GPU (Google Colab) |
-| Framework | PyTorch 2.x + CUDA 12 |
+| Framework | PyTorch 2.x + CUDA 12 · TensorRT 11.1 |
 | Confidence / IoU | 0.25 / 0.45 |
 | Warmup passes | 20 (excluded from all statistics) |
 | Frames measured | ~2,496 per runtime |
-| Timing method | CUDA events (`torch.cuda.Event`) — GPU-synchronised |
+| Timing method | Wall-clock (`time.perf_counter`) bracketed by `torch.cuda.synchronize()` — each stage includes its CPU-side work |
+| Stage boundaries | Host→device copy is counted in **preprocess** for PyTorch / torch.compile, but in **inference** for ONNX Runtime and TensorRT (numpy input). Cross-runtime inference-stage comparisons are therefore not exactly like-for-like. |
 
 ---
 
@@ -67,7 +68,7 @@ The first batch used a straightforward pipeline that introduced **four systemati
 | Issue | Impact |
 |-------|--------|
 | **I/O inside timed loop** | `cv2.VideoCapture.read()` called per frame. Video decode averaged **48–56 ms/frame**, dominating all runtimes and hiding inference differences. |
-| **Warmup contamination** | Frame 0 included in stats. CUDA cold-start and JIT compile spikes inflated p99/max by 2–4×. |
+| **Warmup contamination** | Frame 0 included in stats. Cold-start spikes inflated **max** latency (e.g. 761 ms PyTorch total, 547 ms TRT FP32 postprocess). Mean, p50 and p99 were essentially unaffected — dropping the first 20 frames moves the mean by < 0.03 ms. |
 | **ONNX on CPU EP** | `onnxruntime-gpu` not installed. Session silently fell back to `CPUExecutionProvider`. Reported ONNX numbers reflect CPU inference — not comparable to GPU runtimes. |
 | **No torch.compile** | Only 4 runtimes compared. |
 
@@ -100,7 +101,7 @@ All issues corrected before collecting results:
 | PyTorch Eager | 47.9 | 20.9 | 78.8 | 12.7 |
 | ONNX *(CPU EP)* | 52.5 | 14.5 | 75.6 | 13.2 |
 | TRT FP32 | 55.9 | 8.7 | 73.1 | 13.7 |
-| TRT FP16 | 55.8 | 8.6 | 72.6 | 13.8 |
+| TRT "FP16"† | 55.8 | 8.6 | 72.6 | 13.8 |
 
 ---
 
@@ -114,7 +115,9 @@ All issues corrected before collecting results:
 | torch.compile | 2.55 | 7.59 | 6.75 | 13.92 | 11.73 | **85.3** |
 | ONNX CUDA EP | 2.26 | 7.85 | 7.58 | 10.95 | 12.27 | **81.5** |
 | TRT FP32 | 2.09 | 4.37 | 4.28 | 6.20 | 8.31 | **120.3** |
-| TRT FP16 | 2.04 | **4.37** | 4.30 | 5.87 | **8.26** | **121.1** |
+| TRT "FP16"† | 2.04 | 4.37 | 4.30 | 5.87 | 8.26 | 121.1 |
+
+† Built without an FP16 flag under TRT 11.1 — effectively a second FP32 engine. Its agreement with TRT FP32 is a run-to-run repeatability check, not a precision comparison.
 
 ---
 
@@ -127,31 +130,39 @@ Inference-stage comparison (I/O excluded from both):
 | PyTorch Eager | 20.93 | 47.8 | 11.83 | 84.5 | **1.8×** |
 | ONNX | 14.46 *(CPU)* | — | 7.85 *(GPU)* | 127.4 | CPU → GPU |
 | TRT FP32 | 8.72 | 114.7 | 4.37 | 228.8 | **2.0×** |
-| TRT FP16 | 8.59 | 116.4 | 4.37 | 228.8 | **2.0×** |
+| TRT "FP16"† | 8.59 | 116.4 | 4.37 | 228.8 | **2.0×** |
 
-> The model and hardware did not change, only the measurement setup. Warmup frames are not the main cause: dropping the first 20 frames of Batch 01 leaves mean inference unchanged (PyTorch 20.9 ms, TRT FP32 8.7 ms). The likely cause is that Batch 02 decodes and resizes all frames before timing starts, but this was not tested on its own.
+> **Why did the inference stage get ~2× faster when the inference code didn't change?**
+>
+> - **Not warmup.** Dropping the first 20 frames from the Batch 01 raw timings changes mean inference by < 0.03 ms (PyTorch 20.93 → 20.95 ms, TRT FP32 8.71 → 8.72 ms).
+> - **Not the model code.** The inference-stage code is identical between batches.
+> - **What changed:** 4K video decode and the 4K→640 letterbox were removed from the timed loop. The stage timers are wall-clock and include CPU-side work — kernel launches for eager PyTorch, and the host→device copy for TRT/ONNX. Decoding 3840×2160 frames on Colab's ~2 vCPUs competes for the same cores and memory bandwidth.
+>
+> **Most plausible explanation: CPU contention from in-loop 4K decode slowed the inference stage itself, not just the total.** This is not yet isolated — Batch 01 and 02 ran in different Colab sessions. To confirm, re-run the Batch 02 loop in one session with `cv2.VideoCapture.read()` re-inserted per frame and compare the inference-stage time.
+>
+> The lesson is stronger than "exclude warmup": **in-loop I/O doesn't just add its own latency — it inflates the stages around it**, so even per-stage timings from a coupled pipeline can't be trusted.
 
 ---
 
 ## 6. Key Findings
 
-### 🏆 TRT FP32 ≈ TRT FP16 — negligible difference
-Mean inference: **4.370 ms vs 4.367 ms**. On a T4 at batch size 1, FP16 offers no measurable latency benefit for YOLO11n. Both achieve ~120 FPS total pipeline throughput — **4× real-time** at 30 FPS dashcam speed.
+### ⚠️ FP16 was not actually tested — the "FP16" engine is FP32
+TRT FP32 and "FP16" agree to within 0.003 ms (4.370 vs 4.367 ms mean) because they are the same precision. TensorRT 11.1 removed `BuilderFlag.FP16`. `build_tensorrt_engine.py` logged `[INFO] TRT 11+: BuilderFlag.FP16 removed` and built with no precision flag. TRT 11 networks are strongly typed, so an FP32 ONNX model produces an FP32 engine. Evidence: engine sizes are 13.7 MB (FP32) vs 13.9 MB ("FP16"); a true FP16 engine would be roughly half. **No conclusion about FP16 on T4 can be drawn yet.** To fix it, export an FP16 ONNX model (or insert explicit casts) and rebuild.
 
-### ⚡ torch.compile beats ONNX CUDA EP
-7.59 ms vs 7.85 ms mean inference — compiled PyTorch is competitive with ONNX Runtime without requiring an export step. Gap is small but consistent.
+### ⚖️ torch.compile vs ONNX CUDA EP — mixed, not a clear win
+torch.compile has lower mean (7.59 vs 7.85 ms) and p50 (6.75 vs 7.58 ms), but ONNX Runtime has the tighter tail (p90 8.71 vs 9.76 ms, p99 10.95 vs 13.92 ms). ONNX's inference stage also includes the host→device and device→host copies (numpy in/out), while torch.compile's does not. So compile's median advantage is partly a matter of where the stage boundary sits. Both are ~1.5× faster than eager PyTorch.
 
-### 📉 I/O was 65–70% of total cost in Batch 01
-Video decode averaged 48–56 ms/frame vs 8–16 ms inference. All Batch 01 FPS numbers are misleading as a measure of model inference capability.
+### 📉 I/O was 61–77% of total cost in Batch 01
+Video decode averaged 48–56 ms/frame out of 73–79 ms total (PyTorch 61%, ONNX 69%, TRT 76–77%). All Batch 01 FPS numbers measure the decoder, not the inference engine.
 
-### 🔲 Preprocess is the new floor at ~2 ms
-With letterbox pre-applied, preprocess is purely `BGR→RGB + normalize + GPU transfer`. All runtimes spend 2.0–2.6 ms here — this is the shared lower bound that only hardware changes can move.
+### 🔲 Preprocess (~2 ms) is now the largest non-model cost — and it is movable
+With letterbox pre-applied, preprocess is `BGR→RGB + transpose + float32 normalize` on the CPU, plus (for PyTorch) a 4.9 MB float32 upload. This is not a hardware floor: uploading the uint8 frame (1.2 MB, 4× smaller) and normalizing on the GPU, or using pinned memory, should shrink it. That is a natural Batch 03 target.
 
 ### ⛔ reduce-overhead incompatible with YOLO11n
 CUDA Graphs require static tensor memory. YOLO11n violates this in two ways: (1) Detect head mutates `self.anchors`/`self.strides` per forward pass; (2) FPN/PAN neck uses `_predict_once` routing with skip connections that `nn.Sequential` cannot replicate. `mode='default'` used instead.
 
-### ✅ TRT FP32/FP16 is the clear deployment winner
-At 8.3 ms total and 120+ FPS, TensorRT comfortably handles real-time automotive dashcam processing at 30 FPS with 4× headroom for multi-model pipelines or higher resolution inputs.
+### ✅ TRT FP32 is the clear deployment winner
+At 8.3 ms total and ~120 FPS, TensorRT FP32 handles 30 FPS dashcam input with ~4× headroom. That result holds for YOLO11n at batch size 1 on a T4, and doesn't automatically carry over to other GPUs. Its inference stage (4.37 ms) includes the host→device copy, so it is ~2.7× faster than eager PyTorch even while carrying extra work.
 
 ---
 
@@ -259,4 +270,4 @@ Batch 07  Triton production serving        →  "I know production deployment"
 
 ---
 
-*All experiments run on Google Colab T4 GPU · YOLO11n COCO weights · June 2025*
+*All experiments run on Google Colab T4 GPU · YOLO11n COCO weights · June 2026*

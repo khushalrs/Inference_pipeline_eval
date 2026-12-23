@@ -4,9 +4,9 @@ Video files are not tracked in git.
 
 ## Primary Benchmark Video
 
-- **Source:** Mixkit "Dashboard of a car"
-- **Resolution:** 1920x1080
-- **Duration:** ~18 seconds, 24 FPS
+- **Source:** 4K dashcam clip (`car_clip.mp4` on Google Drive)
+- **Resolution:** 3840x2160
+- **Duration:** 2,516 frames @ 30 FPS (~84 seconds)
 - **Expected path:** `data/clip.mp4`
 
 ## Setup in Colab
@@ -18,5 +18,5 @@ from google.colab import drive
 drive.mount('/content/drive')
 
 import shutil
-shutil.copy('/content/drive/MyDrive/inference_project/clip.mp4', 'data/clip.mp4')
+shutil.copy('/content/drive/MyDrive/Colab Notebooks/car_clip.mp4', 'data/clip.mp4')
 ```

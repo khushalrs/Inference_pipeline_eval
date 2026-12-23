@@ -16,7 +16,7 @@ The full pipeline (preprocessing, inference and postprocessing) went from 63 to 
 | ONNX Runtime on GPU | 7.6 ms | 10.9 ms | 12.3 ms | 81 |
 | **TensorRT FP32** | **4.3 ms** | **6.2 ms** | **8.3 ms** | **120** |
 
-*2,496 frames per runtime at 640×640, batch size 1, on a Google Colab T4. Video decoding is not
+*4K dashcam clip, 2,496 frames per runtime at 640×640, batch size 1, on a Google Colab T4. Video decoding is not
 included. Copying each frame to the GPU counts as preprocessing for PyTorch but as inference for ONNX
 Runtime and TensorRT, so the full-pipeline columns are the fairest comparison.*
 
