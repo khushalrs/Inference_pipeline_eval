@@ -1,7 +1,7 @@
 """Phase 4: TensorRT inference pipeline on driving video.
 
 Identical 4-stage timing structure to run_pytorch_video.py and run_onnx_video.py.
-Use this script for both FP32 and FP16 engines by changing --engine.
+Use this script for FP32, FP16 and INT8 engines by changing --engine.
 
 The TRTRunner uses PyTorch CUDA tensors as GPU memory — no pycuda needed.
 CUDATimer correctly captures inference time because TRT runs on the same

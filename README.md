@@ -1,4 +1,4 @@
-# Real-Time Driving Perception: Inference Optimization
+# Dashcam Inference Bench
 
 How fast can an object detector run on dashcam video, and which runtime gets it there? This project
 runs the same pretrained YOLO11n model through four runtimes on one NVIDIA T4 GPU and measures each
@@ -41,7 +41,15 @@ breakdown.
 
 - Speed only: detection accuracy was not compared across runtimes.
 - One model, one GPU, one video, one run per runtime.
-- FP16 needs a rebuilt engine. An INT8 engine and overlapped GPU streams are written but have not been measured yet.
+- FP16 and INT8 have not been timed. The scripts were rewritten for TensorRT 11, and the model conversion was
+  checked on a CPU, but the engines have not been built or run on a GPU yet.
+
+## Next
+
+1. Time FP16 and INT8, and test overlapped frames ([Batch 03 notebook](notebooks/runner_batch03.ipynb)).
+2. Measure how much accuracy each precision loses, on labelled images.
+3. Repeat each run five times and report the spread.
+4. Test live video: dropped frames and time from capture to result.
 
 ## Run it
 
@@ -49,7 +57,7 @@ Needs a GPU. The notebooks are set up for Google Colab with a T4 runtime.
 
 1. Open [`notebooks/runner_batch02.ipynb`](notebooks/runner_batch02.ipynb) in Colab.
 2. Provide a dashcam clip as described in [`data/README.md`](data/README.md). The video is not included.
-3. Run the cells in order. They export the model, build the TensorRT engines, run every runtime
+3. Run the cells in order. They export the model, build the TensorRT engine, run every runtime
    and draw the charts.
 
 ## Repository
@@ -57,9 +65,11 @@ Needs a GPU. The notebooks are set up for Google Colab with a T4 runtime.
 | Path | Contents |
 | --- | --- |
 | `experiments/` | Study report, timing data and charts for each round |
-| `notebooks/` | Colab notebooks, one per round |
+| `notebooks/` | Colab notebooks for Batch 02 (published results) and Batch 03 (next) |
 | `scripts/` | Export, engine build, benchmark and plotting scripts |
-| `src/` | Shared video, preprocessing, timing and metrics code |
+| `src/` | Shared video, preprocessing, precision, timing and metrics code |
+| `tests/` | Tests that run without a GPU: `pip install -r requirements-test.txt && pytest` |
+| `docs/` | Results chart and the original scope |
 
 ## License
 

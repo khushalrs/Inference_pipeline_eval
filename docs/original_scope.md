@@ -1,4 +1,7 @@
-# Project Scope: Real-Time Driving Perception Inference Optimization
+# Original scope
+
+> Written before any experiments. The project later used a different, 84-second 4K clip and YOLO11n.
+> See the [README](../README.md) for what was built.
 
 ## Project Title
 
@@ -18,8 +21,6 @@ The goal is to demonstrate practical inference engineering knowledge by moving b
 - latency and throughput tradeoffs
 - output consistency after optimization
 - bottleneck-driven engineering decisions
-
-This project is intended to support applications for AI inference, autonomy, robotics, and systems-oriented software engineering roles.
 
 ---
 
@@ -247,7 +248,7 @@ The final report includes at least one real engineering insight such as:
 
 ---
 
-## Phase 6: Final Report and Portfolio Packaging
+## Phase 6: Final Report
 
 ### Objective
 
@@ -265,7 +266,6 @@ Package the work so it clearly communicates inference engineering knowledge.
 8. Batch-size and resolution tradeoffs
 9. Pipeline bottleneck analysis
 10. Key insights and limitations
-11. Resume bullets
 12. Future work
 
 ### Required Figures/Tables

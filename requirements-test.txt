@@ -1,0 +1,7 @@
+# For the tests only. No GPU needed.
+# Install CPU PyTorch first: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+numpy
+onnx
+opencv-python-headless
+pandas
+pytest

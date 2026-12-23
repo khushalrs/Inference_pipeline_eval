@@ -31,9 +31,9 @@ env/
 *.mkv
 
 # Results and plots (downloaded manually from Colab)
-results/*.csv
-plots/*.png
-plots/*.jpg
+/results/
+/plots/
+/data/calibration_frames/
 
 # macOS
 .DS_Store
@@ -43,3 +43,6 @@ plots/*.jpg
 # Logs
 *.log
 runs/
+
+# Private notes
+PLAN.md
