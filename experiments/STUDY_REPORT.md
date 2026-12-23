@@ -129,7 +129,7 @@ Inference-stage comparison (I/O excluded from both):
 | TRT FP32 | 8.72 | 114.7 | 4.37 | 228.8 | **2.0×** |
 | TRT FP16 | 8.59 | 116.4 | 4.37 | 228.8 | **2.0×** |
 
-> The 1.8–2× improvement for PyTorch and TRT is **entirely from removing warmup-contaminated frames** — no model or hardware changes. This demonstrates how much measurement methodology matters.
+> The model and hardware did not change, only the measurement setup. Warmup frames are not the main cause: dropping the first 20 frames of Batch 01 leaves mean inference unchanged (PyTorch 20.9 ms, TRT FP32 8.7 ms). The likely cause is that Batch 02 decodes and resizes all frames before timing starts, but this was not tested on its own.
 
 ---
 

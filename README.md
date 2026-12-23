@@ -1,55 +1,63 @@
-# Real-Time Driving Perception Inference Optimization
+# Real-Time Driving Perception: Inference Optimization
 
-Build and benchmark a real-time autonomous-driving-style perception pipeline using pretrained YOLO11n, then optimize inference latency, throughput, and bottlenecks across PyTorch, ONNX Runtime, and TensorRT.
+How fast can an object detector run on dashcam video, and which runtime gets it there? This project
+runs the same pretrained YOLO11n model through five runtimes on one NVIDIA T4 GPU and measures each
+stage of the pipeline.
 
-## Project Goals
+**Result:** TensorRT cut median inference time from 10.5 ms to 4.3 ms compared with standard PyTorch.
+The full pipeline (preprocessing, inference and postprocessing) went from 63 to 121 frames per second.
 
-- Export and deploy pretrained models across runtimes
-- Profile preprocessing, model execution, and postprocessing
-- Compare FP32 vs FP16 inference
-- Measure latency percentiles (p50, p90, p99) and end-to-end FPS
-- Document bottleneck-driven engineering decisions
+## Results
 
-## Repository Structure
+| Runtime | Inference, median | Inference, p99 | Full pipeline, mean | Frames per second |
+| --- | ---: | ---: | ---: | ---: |
+| PyTorch | 10.5 ms | 20.5 ms | 16.0 ms | 63 |
+| PyTorch with `torch.compile` | 6.8 ms | 13.9 ms | 11.7 ms | 85 |
+| ONNX Runtime on GPU | 7.6 ms | 10.9 ms | 12.3 ms | 81 |
+| TensorRT FP32 | 4.3 ms | 6.2 ms | 8.3 ms | 120 |
+| **TensorRT FP16** | **4.3 ms** | **5.9 ms** | **8.3 ms** | **121** |
 
-```
-├── notebooks/          # Runner notebook for Colab execution
-├── scripts/            # Entrypoint scripts (called via !python3 in Colab)
-├── src/                # Shared utility modules
-├── data/               # Input video (not tracked in git — see below)
-├── results/            # Benchmark CSVs (not tracked in git)
-├── plots/              # Output charts (not tracked in git)
-└── reports/            # Final written report
-```
+*2,496 frames per runtime at 640×640, batch size 1, on a Google Colab T4. Video decoding is not
+included.*
 
-## Input Video
+![Pipeline latency by runtime: median, p90 and p99](experiments/batch_02_pipeline_fixes/b02_latency_percentiles.png)
 
-Primary benchmark video: Mixkit "Dashboard of a car" (1920x1080, 18s, 24 FPS).  
-Download manually and place at `data/clip.mp4`, or mount from Google Drive in the runner notebook.
+## What I learned
 
-## Setup (Colab)
+- **Measure the right thing first.** In the first round, every runtime landed at 13–14 frames per
+  second because reading video took about 70% of the time and hid the differences.
+- **Check what is really running.** ONNX Runtime had silently fallen back to the CPU. The second round
+  confirmed that it ran on the GPU.
+- **FP16 didn't help here.** On this small model at batch size 1, TensorRT FP16 was no faster than FP32.
+- **`torch.compile` is a cheap win.** It cut mean inference time by 36% without exporting the model.
 
-All scripts are designed to run on Google Colab with a GPU runtime.
+The [study report](experiments/STUDY_REPORT.md) has the full method, both rounds and the stage
+breakdown.
 
-```bash
-git clone <repo-url>
-cd real-time-driving-inference-optimizer
-pip install -r requirements.txt
-```
+## Limits
 
-Then run phases using the runner notebook in `notebooks/`.
+- Speed only: detection accuracy was not compared across runtimes.
+- One model, one GPU, one video, one run per runtime.
+- An INT8 engine and overlapped GPU streams are written but have not been measured yet.
 
-## Phases
+## Run it
 
-| Phase | Description |
-|-------|-------------|
-| 1 | Baseline PyTorch inference pipeline |
-| 2 | Detailed benchmarking (latency percentiles, stage breakdown) |
-| 3 | ONNX export and validation |
-| 4 | TensorRT FP32 and FP16 optimization |
-| 5 | Pipeline bottleneck optimization |
-| 6 | Final report and portfolio packaging |
+Needs a GPU. The notebooks are set up for Google Colab with a T4 runtime.
 
-## Model
+1. Open [`notebooks/runner_batch02.ipynb`](notebooks/runner_batch02.ipynb) in Colab.
+2. Provide a dashcam clip as described in [`data/README.md`](data/README.md). The video is not included.
+3. Run the cells in order. They export the model, build the TensorRT engines, run all five runtimes
+   and draw the charts.
 
-**YOLO11n** (Ultralytics) — pretrained on COCO, no training required.
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| `experiments/` | Study report, timing data and charts for each round |
+| `notebooks/` | Colab notebooks, one per round |
+| `scripts/` | Export, engine build, benchmark and plotting scripts |
+| `src/` | Shared video, preprocessing, timing and metrics code |
+
+## License
+
+Code: [MIT](LICENSE). The YOLO11n model and the Ultralytics package have their own license (AGPL-3.0).

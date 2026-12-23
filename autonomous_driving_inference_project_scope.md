@@ -278,7 +278,7 @@ Package the work so it clearly communicates inference engineering knowledge.
 
 ### Deliverables
 
-- `reports/final_inference_optimization_report.md`
+- `experiments/STUDY_REPORT.md`
 - `results/*.csv`
 - `plots/*.png`
 - README with reproduction steps
@@ -323,8 +323,8 @@ real-time-driving-inference-optimizer/
 │   └── README.md
 ├── plots/
 │   └── README.md
-└── reports/
-    └── final_inference_optimization_report.md
+└── experiments/
+    └── STUDY_REPORT.md
 ```
 
 ---
