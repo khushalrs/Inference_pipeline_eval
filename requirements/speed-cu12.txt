@@ -1,0 +1,6 @@
+# For older GPU drivers. Installed by scripts/setup_env.py.
+-r speed-common.txt
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126
+tensorrt-cu12==11.5.0.63
+onnxruntime-gpu==1.26.0

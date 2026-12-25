@@ -1,0 +1,13 @@
+# Shared by both CUDA sets. Used for every timing and accuracy run.
+ultralytics==8.4.255
+onnx==1.21.0
+onnxslim==0.1.101
+opencv-python==4.14.0.94
+numpy==2.5.5
+pandas==3.1.2
+matplotlib==3.11.2
+seaborn==0.13.2
+pycocotools==2.0.11
+lap==0.5.14
+PyNvVideoCodec==3.0.0
+nvidia-ml-py==13.620.70

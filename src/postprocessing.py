@@ -15,6 +15,8 @@ def run_nms(
     conf_thres: float = 0.25,
     iou_thres:  float = 0.45,
     max_det:    int   = 300,
+    multi_label:    bool = False,
+    max_candidates: int  = None,
 ):
     """NMS for YOLO11n raw predictions using torchvision.ops.batched_nms.
 
@@ -24,6 +26,9 @@ def run_nms(
         conf_thres: minimum class confidence to keep a box.
         iou_thres:  IoU suppression threshold.
         max_det:    maximum detections returned per image.
+        multi_label:    keep every class above conf_thres for a box, not only the best one.
+                        COCO scoring expects this; the speed tests do not use it.
+        max_candidates: keep only this many highest-scoring boxes before suppression.
 
     Returns:
         List of (N, 6) tensors [x1, y1, x2, y2, conf, cls], one per batch item.
@@ -40,16 +45,24 @@ def run_nms(
         boxes_xywh   = pred[:, :4]
         class_scores = pred[:, 4:]
 
-        conf, cls = class_scores.max(dim=1)
+        if multi_label:
+            rows, cls  = (class_scores >= conf_thres).nonzero(as_tuple=True)
+            boxes_xywh = boxes_xywh[rows]
+            conf       = class_scores[rows, cls]
+        else:
+            conf, cls  = class_scores.max(dim=1)
+            keep_mask  = conf >= conf_thres
+            boxes_xywh = boxes_xywh[keep_mask]
+            conf       = conf[keep_mask]
+            cls        = cls[keep_mask]
 
-        keep_mask = conf >= conf_thres
-        if keep_mask.sum() == 0:
+        if len(conf) == 0:
             results.append(torch.zeros((0, 6), device=raw_preds.device))
             continue
 
-        boxes_xywh = boxes_xywh[keep_mask]
-        conf       = conf[keep_mask]
-        cls        = cls[keep_mask]
+        if max_candidates and len(conf) > max_candidates:
+            conf, best = conf.topk(max_candidates)
+            boxes_xywh, cls = boxes_xywh[best], cls[best]
 
         boxes_xyxy = _xywh2xyxy(boxes_xywh)
 

@@ -15,7 +15,7 @@ BATCH_02 = ROOT / 'experiments' / 'batch_02_pipeline_fixes'
 def test_notebook_commands_use_real_options(notebook):
     cells = json.loads((ROOT / 'notebooks' / notebook).read_text())['cells']
     code = '\n'.join(''.join(c['source']) for c in cells if c['cell_type'] == 'code').replace('\\\n', ' ')
-    commands = re.findall(r'!python3 (scripts/\w+\.py)([^\n]*)', code)
+    commands = re.findall(r'!\S*python3? (scripts/\w+\.py)([^\n]*)', code)
     assert commands
     for script, arguments in commands:
         accepted = set(re.findall(r"add_argument\('(--[\w-]+)'", (ROOT / script).read_text()))

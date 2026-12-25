@@ -41,31 +41,37 @@ breakdown.
 
 - Speed only: detection accuracy was not compared across runtimes.
 - One model, one GPU, one video, one run per runtime.
-- FP16 and INT8 have not been timed. The scripts were rewritten for TensorRT 11, and the model conversion was
-  checked on a CPU, but the engines have not been built or run on a GPU yet.
+- FP16 and INT8 have not been timed. The model conversion was checked on a CPU, but the engines have not been
+  built or run on a GPU yet.
 
 ## Next
 
-1. Time FP16 and INT8, and test overlapped frames ([Batch 03 notebook](notebooks/runner_batch03.ipynb)).
+1. Time FP16 and INT8 beside the other runtimes, five shuffled repeats each ([part 1](notebooks/colab_1_prepare.ipynb)
+   and [part 2](notebooks/colab_2_speed.ipynb) are ready to run).
 2. Measure how much accuracy each precision loses, on labelled images.
-3. Repeat each run five times and report the spread.
+3. Test overlapped frames and video decoding.
 4. Test live video: dropped frames and time from capture to result.
+
+The [plan](docs/colab_plan.md) has the details.
 
 ## Run it
 
 Needs a GPU. The notebooks are set up for Google Colab with a T4 runtime.
 
-1. Open [`notebooks/runner_batch02.ipynb`](notebooks/runner_batch02.ipynb) in Colab.
-2. Provide a dashcam clip as described in [`data/README.md`](data/README.md). The video is not included.
-3. Run the cells in order. They export the model, build the TensorRT engine, run every runtime
-   and draw the charts.
+1. Provide a dashcam clip as described in [`data/README.md`](data/README.md). The video is not included.
+2. Run [`notebooks/colab_1_prepare.ipynb`](notebooks/colab_1_prepare.ipynb). It installs pinned packages, then builds
+   and checks the TensorRT engines.
+3. Run [`notebooks/colab_2_speed.ipynb`](notebooks/colab_2_speed.ipynb). It times every runtime and prints the results.
+
+`runner_batch02.ipynb` produced the results above. It is kept as a record and no longer installs.
 
 ## Repository
 
 | Path | Contents |
 | --- | --- |
 | `experiments/` | Study report, timing data and charts for each round |
-| `notebooks/` | Colab notebooks for Batch 02 (published results) and Batch 03 (next) |
+| `notebooks/` | Colab notebooks: Batch 02 (published results), then parts 1 and 2 of the next round |
+| `requirements/` | Exact package versions for the Colab notebooks |
 | `scripts/` | Export, engine build, benchmark and plotting scripts |
 | `src/` | Shared video, preprocessing, precision, timing and metrics code |
 | `tests/` | Tests that run without a GPU: `pip install -r requirements-test.txt && pytest` |

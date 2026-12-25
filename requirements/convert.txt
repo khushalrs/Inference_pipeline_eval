@@ -1,0 +1,6 @@
+# Converts the ONNX model to FP16 and INT8. Kept apart so it cannot change the timing environment.
+nvidia-modelopt[onnx]==0.49.0
+onnx==1.21.0
+numpy==2.5.5
+opencv-python-headless==4.14.0.94
+torch==2.14.1+cpu

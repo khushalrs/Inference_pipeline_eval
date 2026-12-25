@@ -1,0 +1,6 @@
+# For GPU driver 580 or newer. Installed by scripts/setup_env.py.
+-r speed-common.txt
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+tensorrt-cu13==11.5.0.63
+onnxruntime-gpu==1.30.0

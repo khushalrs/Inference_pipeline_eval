@@ -187,7 +187,7 @@ At 8.3 ms total and ~120 FPS, TensorRT FP32 handles 30 FPS dashcam input with ~4
 
 | Round | Question | Status |
 |---|---|---|
-| **Batch 03** | How much faster are FP16 and INT8, and does overlapping frames raise throughput? | Scripts rewritten for TensorRT 11; not yet run on a GPU |
+| **Batch 03** | How much faster are FP16 and INT8, and does overlapping frames raise throughput? | Notebooks for the precision test are ready; not yet run on a GPU |
 | **Batch 04** | How much accuracy does each precision lose on labelled images? | Planned |
 | **Batch 05** | Does the pipeline keep up with live video at 30, 60 and 120 frames per second? | Planned |
 

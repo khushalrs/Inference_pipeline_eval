@@ -27,6 +27,10 @@ class TRTRunner:
         with open(engine_path, 'rb') as f, trt.Runtime(logger) as runtime:
             self.engine  = runtime.deserialize_cuda_engine(f.read())
         self.context = self.engine.create_execution_context()
+        if _TRT_MAJOR >= 10:
+            # Engines are built with detailed names for the layer report. Turn them off here,
+            # because they can slow the engine down.
+            self.context.nvtx_verbosity = trt.ProfilingVerbosity.LAYER_NAMES_ONLY
         self._setup_buffers()
 
     def _setup_buffers(self):
@@ -73,26 +77,35 @@ class TRTRunner:
                 self.output_shape = shape
                 self._out_buf     = buf
 
-    def infer(self, input_np: np.ndarray) -> torch.Tensor:
-        """Run inference on a single float32 numpy input array.
+    @property
+    def input(self) -> torch.Tensor:
+        """The engine's input buffer on the GPU. Fill it, then call run()."""
+        return self._in_buf
 
-        Copies input to GPU, executes TRT on the current PyTorch CUDA stream,
-        and returns the output as a float32 tensor (cast from FP16 if needed).
-        The caller must NOT call torch.cuda.synchronize() before reading the
-        result — CUDATimer.__exit__ does this correctly.
+    def run(self) -> torch.Tensor:
+        """Run the engine on whatever is in the input buffer, on the current PyTorch CUDA stream.
+
+        The output is returned as float32. It is ready only after the stream is synchronized,
+        and the next call overwrites it.
         """
-        # Host → device copy (async on current stream)
-        self._in_buf.copy_(torch.from_numpy(input_np).to(self.device),
-                           non_blocking=True)
-
         stream = torch.cuda.current_stream().cuda_stream
         if _TRT_MAJOR >= 10:
-            self.context.execute_async_v3(stream)
+            started = self.context.execute_async_v3(stream)
         else:
-            self.context.execute_async_v2(self._bindings, stream)
-
-        # Return float32 so NMS code needs no modification for FP16 engines
+            started = self.context.execute_async_v2(self._bindings, stream)
+        if not started:
+            raise RuntimeError('TensorRT inference failed. See the TensorRT log above.')
         return self._out_buf if self._out_buf.dtype == torch.float32 else self._out_buf.float()
+
+    def infer(self, input_np: np.ndarray) -> torch.Tensor:
+        """Copy a float32 numpy input to the GPU and run the engine.
+
+        Used by the original runner scripts. It keeps their extra GPU-to-GPU copy, so new runs of
+        those scripts stay comparable with the published ones. New code fills `input` directly.
+        """
+        self._in_buf.copy_(torch.from_numpy(input_np).to(self.device),
+                           non_blocking=True)
+        return self.run()
 
     def __del__(self):
         try:

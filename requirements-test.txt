@@ -5,3 +5,4 @@ onnx
 opencv-python-headless
 pandas
 pytest
+pycocotools

@@ -43,37 +43,53 @@ def require_precision(path: str, expected: str) -> None:
         raise RuntimeError(f'{path} is {actual}, not {expected}. Refusing to build a mislabelled engine.')
 
 
-def convert_to_fp16(source: str, target: str) -> str:
+def convert_to_fp16(source: str, target: str, keep_fp32: list = None) -> str:
+    """Convert to FP16. `keep_fp32` lists name patterns of layers to leave in FP32."""
     import modelopt.onnx.autocast as autocast
     import onnx
 
     # Inputs and outputs stay FP32, so the calling code is the same for every engine.
     model = autocast.convert_to_mixed_precision(
-        onnx_path=source, low_precision_type='fp16', keep_io_types=True,
+        onnx_path=source, low_precision_type='fp16', keep_io_types=True, nodes_to_exclude=keep_fp32,
     )
     onnx.save(model, target)
     require_precision(target, 'fp16')
     return target
 
 
-def convert_to_int8(source: str, target: str, calibration_dir: str, input_name: str = 'images') -> str:
+def convert_to_int8(
+    source: str, target: str, calibration_dir: str, input_name: str = 'images', images: int = None,
+    method: str = 'entropy', keep_fp32: list = None, conv_only: bool = False, per_node: bool = False,
+) -> str:
+    """Convert to INT8, using sample images to choose the number ranges.
+
+    images:    use only the first images, to save memory
+    method:    how ranges are chosen: entropy or max
+    keep_fp32: name patterns of layers to leave in FP32
+    conv_only: convert only the convolution layers
+    per_node:  calibrate one layer at a time; slower, but needs less memory
+    """
     import cv2
     import numpy as np
     from modelopt.onnx.quantization import quantize
 
-    from src.preprocessing import to_numpy_input
+    from src.preprocessing import letterbox, to_numpy_input
 
     paths = sorted(p for ext in ('jpg', 'png') for p in glob.glob(os.path.join(calibration_dir, f'*.{ext}')))
     if not paths:
-        raise FileNotFoundError(f'No calibration frames in {calibration_dir}. Run extract_calibration_frames.py first.')
-    frames = np.concatenate([to_numpy_input(cv2.imread(p)) for p in paths])
-    print(f'Calibrating INT8 on {len(paths)} frames ...')
+        raise FileNotFoundError(f'No calibration images in {calibration_dir}. Run get_datasets.py first.')
+    paths = paths[:images]
+    frames = np.concatenate([to_numpy_input(letterbox(cv2.imread(p))[0]) for p in paths])
+    print(f'Calibrating INT8 on {len(paths)} images ...')
     quantize(
         onnx_path=source,
         quantize_mode='int8',
         calibration_data={input_name: frames},
-        calibration_method='entropy',
+        calibration_method=method,
         calibration_eps=['cpu'],  # works whichever CUDA version the machine has
+        op_types_to_quantize=['Conv'] if conv_only else None,
+        nodes_to_exclude=keep_fp32,
+        calibrate_per_node=per_node,
         high_precision_dtype='fp32',
         output_path=target,
     )
